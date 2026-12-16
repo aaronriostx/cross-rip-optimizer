@@ -108,3 +108,8 @@ Tests
 .. code-block:: bash
 
    python -m pytest
+
+License
+-------
+
+MIT - see ``LICENSE``.

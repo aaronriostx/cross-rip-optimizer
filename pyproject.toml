@@ -7,6 +7,7 @@ name = "cutopt"
 version = "0.1.0"
 description = "Plywood crosscut/rip optimizer for cabinet boxes (track saw + table saw)"
 readme = "README.rst"
+license = { text = "MIT" }
 requires-python = ">=3.10"
 dependencies = ["matplotlib>=3.5"]
 
