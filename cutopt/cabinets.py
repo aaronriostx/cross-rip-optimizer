@@ -114,6 +114,33 @@ class Box:
         return self.extent(self.thick)
 
 
+def _even(lo: float, hi: float, n: int, t: float) -> list[float]:
+    """Bottoms of n shelves (thickness t) leaving n + 1 equal openings in [lo, hi]."""
+    gap = (hi - lo - n * t) / (n + 1)
+    return [lo + gap * (i + 1) + t * i for i in range(n)]
+
+
+def shelf_positions(cab: Cabinet, s: Settings) -> tuple[list[float], bool]:
+    """Heights of the shelf bottoms, and whether they are evenly spaced in the full
+    opening (top of the bottom panel to the underside of the top / top stringers).
+
+    Shelves run all the way to the back, so one that would land beside the Back Top
+    or Back Bottom rail is impossible; then the shelves are spaced evenly in the
+    clear space between the rails instead (returned flag is False)."""
+    n, t, H = cab.shelves, s.carcass_thickness, cab.height
+    if n == 0:
+        return [], True
+    lo, hi = t, H - t
+    rail_lo, rail_hi = t + s.back_bottom_width, H - t - s.back_top_width
+    zs = _even(lo, hi, n, t)
+    if all(z >= rail_lo - EPS and z + t <= rail_hi + EPS for z in zs):
+        return zs, True
+    if (rail_hi - rail_lo - n * t) / (n + 1) <= 0:
+        raise ValueError(f"cabinet {cab.name!r}: {n} shelves don't fit between the "
+                         f"Back Bottom and Back Top")
+    return _even(rail_lo, rail_hi, n, t), False
+
+
 def cabinet_geometry(cab: Cabinet, s: Settings) -> list[Box]:
     """Every part of ONE cabinet, positioned in 3D.  This is the single source of truth
     for part sizes: cabinet_parts() reads the cut sizes off these boxes."""
@@ -146,14 +173,10 @@ def cabinet_geometry(cab: Cabinet, s: Settings) -> list[Box]:
         boxes.append(Box("Back Top", cm, xi0, xi1, bd - t, bd, H - t - nt, H - t, "x", "y"))
     if nb > 0:
         boxes.append(Box("Back Bottom", cm, xi0, xi1, bd - t, bd, t, t + nb, "x", "y"))
-    if cab.shelves:
-        c = s.shelf_clearance / 2
-        lo, hi = t + nb, H - t - nt   # clear space between the back rails
-        gap = (hi - lo - cab.shelves * t) / (cab.shelves + 1)
-        for i in range(cab.shelves):
-            z = lo + gap * (i + 1) + t * i
-            boxes.append(Box("Shelf", cm, xi0 + c, xi1 - c, s.shelf_setback, bd, z, z + t,
-                             "x", "z"))
+    c = s.shelf_clearance / 2
+    for z in shelf_positions(cab, s)[0]:
+        boxes.append(Box("Shelf", cm, xi0 + c, xi1 - c, s.shelf_setback, bd, z, z + t,
+                         "x", "z"))
     boxes.append(Box("Back", bm, 0, W, bd, D, 0, H, "z", "y"))
     return boxes
 

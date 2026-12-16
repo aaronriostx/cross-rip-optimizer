@@ -9,7 +9,7 @@ from matplotlib.colors import to_rgb
 from matplotlib.figure import Figure
 from matplotlib.patches import Patch, Polygon, Rectangle
 
-from .cabinets import Box, cabinet_geometry
+from .cabinets import Box, cabinet_geometry, shelf_positions
 from .models import EPS, Cabinet, Result, Settings
 from .units import fmt
 
@@ -74,6 +74,14 @@ def draw_front(ax, boxes: list[Box], cab: Cabinet) -> None:
     pad = 0.06 * max(cab.width, cab.height)
     _dim(ax, 0, cab.width, -pad, fmt(cab.width), vertical=False)
     _dim(ax, 0, cab.height, -pad, fmt(cab.height), vertical=True)
+    # Clear openings between the bottom, shelves and top (the shelf spacing).
+    shelves_ = sorted((b for b in boxes if b.name == "Shelf"), key=lambda b: b.z0)
+    if shelves_:
+        floor = max(b.z1 for b in boxes if b.name == "Bottom")
+        ceiling = min(b.z0 for b in boxes if b.name in ("Top", "Top Stringer"))
+        edges = [floor] + [z for b in shelves_ for z in (b.z0, b.z1)] + [ceiling]
+        for lo, hi in zip(edges[::2], edges[1::2]):
+            _dim(ax, lo, hi, cab.width + pad * 0.7, fmt(hi - lo), vertical=True)
     _frame(ax, 0, cab.width, 0, cab.height, "Front")
 
 
@@ -203,7 +211,12 @@ def assembly_figure(cab: Cabinet, s: Settings, fig: Figure | None = None) -> Fig
         notes.append(f"Top stringers ({fmt(s.top_stringer_width)}) at front and back "
                      "instead of a full top.")
     if cab.shelves:
-        notes.append("Shelves are adjustable; drawn evenly spaced.")
+        zs, even = shelf_positions(cab, s)
+        if even:
+            notes.append("Shelves are adjustable; drawn with equal openings.")
+        else:
+            notes.append("Shelves are adjustable. Equal openings would put a shelf beside\n"
+                         "the Back Top or Back Bottom, so they're spaced evenly between them.")
     fig.text(0.60, 0.11, "\n".join(notes), va="top", fontsize=8, color="#444444",
              linespacing=1.4)
     return fig

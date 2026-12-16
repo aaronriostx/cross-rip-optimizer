@@ -160,3 +160,43 @@ def test_assembly_pages_in_pdf(tmp_path):
     r = optimize(load_cabinets(EXAMPLE), Settings())
     with_asm = len(all_figures(r))
     assert with_asm - len(all_figures(r, assembly=False)) == len(r.cabinets)
+
+
+def _openings(cab, s):
+    from cutopt.cabinets import cabinet_geometry
+    boxes = cabinet_geometry(cab, s)
+    t = s.carcass_thickness
+    edges = [t] + [z for b in sorted((b for b in boxes if b.name == "Shelf"),
+                                     key=lambda b: b.z0) for z in (b.z0, b.z1)] + [cab.height - t]
+    return [hi - lo for lo, hi in zip(edges[::2], edges[1::2])]
+
+
+@pytest.mark.parametrize("cab", [
+    Cabinet("Wall 30", "wall", 30, 30, 12, 1, 2),
+    Cabinet("Base", "base", 24, 30, 24, 1, 1),
+    Cabinet("Pantry", "tall", 24, 84, 24, 1, 4),
+    Cabinet("Wall 42", "wall", 30, 42, 12, 1, 3),
+])
+def test_shelves_leave_equal_openings(cab):
+    from cutopt.cabinets import shelf_positions
+    s = Settings()
+    assert shelf_positions(cab, s)[1]
+    gaps = _openings(cab, s)
+    assert len(gaps) == cab.shelves + 1
+    assert max(gaps) - min(gaps) < 1e-6
+
+
+def test_shelves_fall_back_to_between_rails_when_they_would_hit_one():
+    from cutopt.cabinets import cabinet_geometry, shelf_positions
+    s = Settings()
+    cab = Cabinet("Crowded", "wall", 30, 30, 12, 1, 4)   # equal openings ~5": top shelf hits Back Top
+    zs, even = shelf_positions(cab, s)
+    assert not even
+    assert zs[0] >= s.carcass_thickness + s.back_bottom_width - EPS
+    assert zs[-1] + s.carcass_thickness <= 30 - s.carcass_thickness - s.back_top_width + EPS
+    boxes = cabinet_geometry(cab, s)
+    for i, a in enumerate(boxes):
+        for b in boxes[i + 1:]:
+            assert not _overlap(a, b)
+    with pytest.raises(ValueError, match="shelves don't fit"):
+        shelf_positions(Cabinet("Full", "wall", 30, 30, 12, 1, 30), s)
