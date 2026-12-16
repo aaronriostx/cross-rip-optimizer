@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cutopt"
+version = "0.1.0"
+description = "Plywood crosscut/rip optimizer for cabinet boxes (track saw + table saw)"
+readme = "README.rst"
+requires-python = ">=3.10"
+dependencies = ["matplotlib>=3.5"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.scripts]
+cutopt = "cutopt.cli:main"
+
+[project.gui-scripts]
+cutopt-gui = "cutopt.gui:main"
+
+[tool.setuptools]
+packages = ["cutopt"]

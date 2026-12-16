@@ -1,0 +1,12 @@
+# Cabinet list. Dimensions in inches (decimals or fractions like "34 1/2").
+# type: base | wall | tall
+# height = box height (no toe kick); depth = box depth including the 1/4" back
+name,type,width,height,depth,qty,shelves
+Sink Base,base,36,30,24,1,0
+Drawer Base,base,18,30,24,2,0
+Base 24,base,24,30,24,1,1
+Corner Base,base,42,30,24,1,1
+Wall 30,wall,30,30,12,2,2
+Wall 36,wall,36,30,12,1,2
+Wall 15,wall,15,30,12,2,2
+Pantry,tall,24,84,24,1,4
