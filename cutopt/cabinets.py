@@ -9,7 +9,9 @@ Construction rules (frameless box, applied back):
   * Shelves are adjustable: slightly narrower than the interior and set back from
     the front; drawings space them evenly between the Back Top and Back Bottom.
   * The back is nailed/screwed onto the rear of the box: full width x full height.
-Part "length" is always the dimension that runs with the grain.
+Part "length" is always the dimension that runs with the grain.  Grain style
+"vertical" runs the sides and back up/down; "horizontal" runs every part
+horizontally (sides front-to-back, back left-to-right).
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ from .models import EPS, Cabinet, Part, Settings
 from .units import parse_length
 
 TYPES = {"base", "wall", "tall"}
+GRAIN_STYLES = ("vertical", "horizontal")
 
 _ALIASES = {
     "name": "name", "cabinet": "name", "label": "name",
@@ -151,10 +154,14 @@ def cabinet_geometry(cab: Cabinet, s: Settings) -> list[Box]:
         raise ValueError(f"cabinet {cab.name!r} is too small for {t}\" material")
     cm, bm = s.carcass_material, s.back_material
     xi0, xi1 = t, W - t             # interior, between the sides
+    if s.grain_style not in GRAIN_STYLES:
+        raise ValueError(f"grain style must be one of {GRAIN_STYLES}, got {s.grain_style!r}")
+    # Everything else always runs horizontally (left to right).
+    side_grain, back_grain = ("z", "z") if s.grain_style == "vertical" else ("y", "x")
 
     boxes = [
-        Box("Side", cm, 0, t, 0, bd, 0, H, "z", "x"),
-        Box("Side", cm, W - t, W, 0, bd, 0, H, "z", "x"),
+        Box("Side", cm, 0, t, 0, bd, 0, H, side_grain, "x"),
+        Box("Side", cm, W - t, W, 0, bd, 0, H, side_grain, "x"),
         Box("Bottom", cm, xi0, xi1, 0, bd, 0, t, "x", "z"),
     ]
     if cab.type == "base":
@@ -177,7 +184,7 @@ def cabinet_geometry(cab: Cabinet, s: Settings) -> list[Box]:
     for z in shelf_positions(cab, s)[0]:
         boxes.append(Box("Shelf", cm, xi0 + c, xi1 - c, s.shelf_setback, bd, z, z + t,
                          "x", "z"))
-    boxes.append(Box("Back", bm, 0, W, bd, D, 0, H, "z", "y"))
+    boxes.append(Box("Back", bm, 0, W, bd, D, 0, H, back_grain, "y"))
     return boxes
 
 

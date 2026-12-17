@@ -10,7 +10,7 @@ from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from matplotlib.figure import Figure
 
 from .assembly import assembly_figure
-from .cabinets import load_cabinets
+from .cabinets import GRAIN_STYLES, load_cabinets
 from .instructions import fence_summary, sheet_text
 from .models import Settings
 from .optimizer import optimize
@@ -48,6 +48,7 @@ class App(ttk.Frame):
         self.csv_var = tk.StringVar(value=csv_path or "")
         self.vars = {}
         self.grain_var = tk.BooleanVar(value=True)
+        self.grain_style_var = tk.StringVar(value="vertical")
         self._build()
         if csv_path:
             self.after(100, self.run)
@@ -75,8 +76,11 @@ class App(ttk.Frame):
             v = tk.StringVar(value=fmt(getattr(d, attr), unit=False))
             ttk.Entry(box, textvariable=v, width=9).grid(row=i, column=1, pady=1)
             self.vars[attr] = v
+        ttk.Label(box, text="Grain style").grid(row=len(FIELDS), column=0, sticky="w", pady=1)
+        ttk.Combobox(box, textvariable=self.grain_style_var, values=GRAIN_STYLES,
+                     state="readonly", width=10).grid(row=len(FIELDS), column=1, pady=1)
         ttk.Checkbutton(box, text="Respect grain direction", variable=self.grain_var).grid(
-            row=len(FIELDS), column=0, columnspan=2, sticky="w", pady=(4, 0))
+            row=len(FIELDS) + 1, column=0, columnspan=2, sticky="w", pady=(4, 0))
 
         exp = ttk.LabelFrame(left, text="Export", padding=6)
         exp.grid(row=1, column=0, sticky="ew", pady=8)
@@ -150,7 +154,8 @@ class App(ttk.Frame):
                 raise ValueError(f"{label}: can't read {self.vars[attr].get()!r}") from None
         if kw["sheet_width"] > kw["sheet_length"]:
             kw["sheet_width"], kw["sheet_length"] = kw["sheet_length"], kw["sheet_width"]
-        return Settings(respect_grain=self.grain_var.get(), **kw)
+        return Settings(respect_grain=self.grain_var.get(),
+                        grain_style=self.grain_style_var.get(), **kw)
 
     def run(self):
         path = self.csv_var.get().strip()

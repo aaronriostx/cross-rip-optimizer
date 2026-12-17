@@ -68,8 +68,9 @@ def _check_layout(result):
                 for p in seg.placements:
                     assert p.length <= seg.length + EPS
                     assert p.part.material == lay.material
-                    if p.part.grain_locked:
-                        assert not p.rotated
+                    if p.part.grain_locked and p.rotated:
+                        # only allowed when it can't fit the sheet with the grain
+                        assert p.part.width > s.sheet_width - 2 * s.edge_trim + EPS
                     placed.append(p)
             # no overlapping parts
             ps = [p for seg in sh.segments for p in seg.placements]
@@ -200,3 +201,20 @@ def test_shelves_fall_back_to_between_rails_when_they_would_hit_one():
             assert not _overlap(a, b)
     with pytest.raises(ValueError, match="shelves don't fit"):
         shelf_positions(Cabinet("Full", "wall", 30, 30, 12, 1, 30), s)
+
+
+def test_horizontal_grain_style_runs_sides_and_back_horizontally():
+    cab = Cabinet("B", "base", 36, 30, 24, 1, 1)
+    parts = {p.name: p for p in cabinet_parts(cab, Settings(grain_style="horizontal"))}
+    assert (parts["Side"].length, parts["Side"].width) == (23.75, 30)    # front-to-back
+    assert (parts["Back"].length, parts["Back"].width) == (36, 30)       # left-to-right
+    assert (parts["Bottom"].length, parts["Bottom"].width) == (34.5, 23.75)  # unchanged
+    r = optimize(load_cabinets(EXAMPLE), Settings(grain_style="horizontal"))
+    _check_layout(r)
+    # Pantry sides (84" across the grain) can't fit a 48" sheet: turned with a warning.
+    assert any("Pantry" in w and "turned 90" in w for w in r.warnings)
+
+
+def test_bad_grain_style():
+    with pytest.raises(ValueError, match="grain style"):
+        cabinet_parts(Cabinet("B", "base", 36, 30, 24, 1, 0), Settings(grain_style="diagonal"))

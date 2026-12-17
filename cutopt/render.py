@@ -133,7 +133,7 @@ def summary_lines(result: Result) -> list[str]:
     lines = ["SETTINGS",
              f"  sheet {fmt(s.sheet_length)} x {fmt(s.sheet_width)}   kerf {fmt(s.kerf)}   "
              f"max rip {fmt(s.max_rip)}   edge trim {fmt(s.edge_trim)}   "
-             f"grain {'respected' if s.respect_grain else 'ignored'}",
+             f"grain {s.grain_style + (' (respected)' if s.respect_grain else ' (ignored)')}",
              f"  carcass {fmt(s.carcass_thickness)}   back {fmt(s.back_thickness)} (applied)   "
              f"top stringers {fmt(s.top_stringer_width)}   "
              f"back top {fmt(s.back_top_width) if s.back_top_width > 0 else 'none'}   "

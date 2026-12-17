@@ -77,6 +77,11 @@ Shelf x n      width - 2 x thk - 1/16"         depth - back - 1/2"
 Back (1/4")    height                          width
 =============  ==============================  ===================================
 
+Grain: by default the sides and back run vertically and every other part runs
+horizontally. ``--grain-style horizontal`` (or *Grain style* in the GUI) runs every
+part horizontally: sides front-to-back, back left-to-right. A part that can't fit
+the sheet that way (e.g. the side of an 84" tall cabinet) is turned with a warning.
+
 These live in ``cutopt/cabinets.py`` (``cabinet_geometry``) if your style is different.
 
 CLI
@@ -90,7 +95,8 @@ CLI
 
 Options: ``--kerf`` (1/8), ``--max-rip`` (48), ``--sheet`` (96x48), ``--edge-trim`` (0),
 ``--thickness`` (3/4), ``--back-thickness`` (1/4), ``--top-stringer`` (4),
-``--back-top`` (8), ``--back-bottom`` (4) (0 = none), ``--no-grain``, ``--no-assembly``.
+``--back-top`` (8), ``--back-bottom`` (4) (0 = none),
+``--grain-style`` (vertical | horizontal), ``--no-grain``, ``--no-assembly``.
 
 GUI
 ---

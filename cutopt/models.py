@@ -16,6 +16,7 @@ class Settings:
     sheet_width: float = 48.0      # across the grain
     edge_trim: float = 0.0         # trimmed off every sheet edge (0 = use factory edges)
     respect_grain: bool = True     # False lets parts rotate 90 degrees
+    grain_style: str = "vertical"  # vertical: sides & back run up/down; horizontal: all parts
 
     # Construction (frameless box, applied back)
     carcass_thickness: float = 0.75
