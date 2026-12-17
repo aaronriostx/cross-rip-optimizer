@@ -268,3 +268,27 @@ def test_offcuts_save_sheets_but_keep_grouping():
     moved = [p for p in lay.parts if p.offcut]
     assert moved and all(p.part.cabinet in sh.offcut_cabinets
                          for sh in lay.sheets for g in sh.segments for p in g.placements if p.offcut)
+
+
+def test_edge_banding_front_edges_only():
+    from cutopt.edgebanding import banding_report, cabinet_banding
+    s = Settings(edge_banding=True)
+    base = cabinet_banding(Cabinet("B", "base", 36, 30, 24, 1, 1), s)
+    # 2 sides (30), bottom, FRONT top stringer, shelf; not rear stringer, back rails, back
+    assert sorted(base.edges) == sorted([("Side", 30), ("Side", 30), ("Bottom", 34.5),
+                                         ("Top Stringer", 34.5), ("Shelf", 34.4375)])
+    wall = cabinet_banding(Cabinet("W", "wall", 30, 30, 12, 2, 0), s)
+    assert sorted(n for n, _ in wall.edges) == ["Bottom", "Side", "Side", "Top"]
+    assert wall.total == 2 * wall.per_cabinet
+    r = banding_report([Cabinet("W", "wall", 30, 30, 12, 2, 0)], s)
+    assert r.edges == 8
+    assert r.net == 2 * (30 + 30 + 28.5 + 28.5)
+    assert abs(r.gross - (r.net + 8 * 1.0) * 1.10) < 1e-9
+    assert r.rolls == 1
+
+
+def test_edge_banding_does_not_change_cut_sizes():
+    a = optimize(load_cabinets(EXAMPLE), Settings())
+    b = optimize(load_cabinets(EXAMPLE), Settings(edge_banding=True))
+    assert [(p.name, p.length, p.width) for p in a.parts] == \
+           [(p.name, p.length, p.width) for p in b.parts]

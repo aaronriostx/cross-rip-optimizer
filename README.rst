@@ -38,6 +38,17 @@ so the vertical and horizontal grain styles are easy to tell apart.
 The drawings and the cut list come from the same 3D model (``cabinet_geometry`` in
 ``cutopt/cabinets.py``), so they always agree. Use ``--no-assembly`` to leave them out.
 
+Edge banding
+------------
+
+``--edge-banding`` (GUI: *Edge banding (front edges)*) adds an edge banding section to
+the summary: banded edges and feet per cabinet and for the whole CSV, plus how much to
+buy (+1" per edge for trimming and +10% waste by default; ``--band-allowance``,
+``--band-waste``) and how many rolls (``--band-roll``, default 50 ft). Banded edges are
+the front edges of the sides, bottom, top, front top stringer and shelves. Banding
+thickness is not deducted from cut sizes. The assembly drawings show banding in blue and
+the parts table gets a "banded edge" column.
+
 Install
 -------
 
@@ -109,7 +120,7 @@ CLI
 Options: ``--kerf`` (1/8), ``--max-rip`` (48), ``--sheet`` (96x48), ``--edge-trim`` (0),
 ``--thickness`` (3/4), ``--back-thickness`` (1/4), ``--top-stringer`` (4),
 ``--back-top`` (8), ``--back-bottom`` (4) (0 = none),
-``--grain-style`` (vertical | horizontal), ``--group-by-cabinet``, ``--no-offcuts``, ``--no-grain``, ``--no-assembly``.
+``--grain-style`` (vertical | horizontal), ``--group-by-cabinet``, ``--no-offcuts``, ``--edge-banding``, ``--no-grain``, ``--no-assembly``.
 
 GUI
 ---

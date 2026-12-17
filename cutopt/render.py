@@ -10,6 +10,7 @@ from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
 
 from .assembly import assembly_figures, shelves
+from .edgebanding import banding_lines
 from .instructions import full_text, panel_letter, parts_table, sheet_cuts, sheet_text
 from .models import Layout, Result, Sheet
 from .units import fmt
@@ -174,6 +175,8 @@ def summary_lines(result: Result) -> list[str]:
                      f"yield {100 * area / total:.0f}%")
     if result.warnings:
         lines += ["", "WARNINGS"] + [f"  ! {w}" for w in result.warnings]
+    if s.edge_banding:
+        lines += [""] + banding_lines(result.cabinets, s)
     lines += ["", "CABINETS"]
     for c in result.cabinets:
         lines.append(f"  {c.qty} x {c.name:<22} {c.type:<5} {fmt(c.width)} W x {fmt(c.height)} H"

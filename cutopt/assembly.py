@@ -10,6 +10,7 @@ from matplotlib.figure import Figure
 from matplotlib.patches import Patch, Polygon
 
 from .cabinets import Box, cabinet_geometry, shelf_positions
+from .edgebanding import band_length, cabinet_banding, is_banded
 from .models import EPS, Cabinet, Result, Settings
 from .units import fmt
 
@@ -24,6 +25,7 @@ COLORS = {
     "Back": "#a7a9ad",
 }
 EDGE = "#3a2a18"
+BAND_COLOR = "#2a7fba"   # edge banding on the drawings
 PAGE = (11, 8.5)
 C30, S30 = math.cos(math.radians(30)), math.sin(math.radians(30))
 
@@ -78,8 +80,10 @@ def grain_lines(b: Box, fixed: str, at: float) -> list[list[tuple[float, float, 
     return lines
 
 
-def _face(ax, b: Box, fixed: str, at: float, proj, shade: float = 1.0, lw: float = 0.7):
-    """Draw one face of a box (fill + outline) and its grain lines."""
+def _face(ax, b: Box, fixed: str, at: float, proj, shade: float = 1.0, lw: float = 0.7,
+          band: bool = False):
+    """Draw one face of a box (fill + outline) and its grain lines.  band=True draws
+    the face as edge banding instead (solid band color, no grain)."""
     (u_ax, v_ax) = [a for a in ("x", "y", "z") if a != fixed]
     (u0, u1), (v0, v1) = _bounds(b, u_ax), _bounds(b, v_ax)
     corners = []
@@ -88,9 +92,10 @@ def _face(ax, b: Box, fixed: str, at: float, proj, shade: float = 1.0, lw: float
         corners.append(proj(p["x"], p["y"], p["z"]))
     # Everything on zorder 1 so faces and grain lines paint strictly in call order
     # (matplotlib otherwise draws all lines above all patches).
-    ax.add_patch(Polygon(corners, closed=True, fc=_color(b.name, shade), ec="none", zorder=1))
+    fill = tuple(c * shade for c in to_rgb(BAND_COLOR)) if band else _color(b.name, shade)
+    ax.add_patch(Polygon(corners, closed=True, fc=fill, ec="none", zorder=1))
     line_color = _color(b.name, shade * 0.74)
-    for pts in grain_lines(b, fixed, at):
+    for pts in ([] if band else grain_lines(b, fixed, at)):
         uv = [proj(*p) for p in pts]
         ax.plot([q[0] for q in uv], [q[1] for q in uv], color=line_color, lw=0.4,
                 solid_capstyle="butt", zorder=1)
@@ -124,10 +129,10 @@ def _frame(ax, umin, umax, vmin, vmax, title: str) -> None:
     ax.set_title(title, fontsize=10, weight="bold")
 
 
-def draw_front(ax, boxes: list[Box], cab: Cabinet) -> None:
+def draw_front(ax, boxes: list[Box], cab: Cabinet, banded: frozenset = frozenset()) -> None:
     """Looking at the open front (no doors). Nearest faces are drawn last."""
     for b in sorted(boxes, key=lambda b: -b.y0):
-        _face(ax, b, "y", b.y0, lambda x, y, z: (x, z))
+        _face(ax, b, "y", b.y0, lambda x, y, z: (x, z), band=id(b) in banded)
     pad = 0.06 * max(cab.width, cab.height)
     _dim(ax, 0, cab.width, -pad, fmt(cab.width), vertical=False)
     _dim(ax, 0, cab.height, -pad, fmt(cab.height), vertical=True)
@@ -142,12 +147,16 @@ def draw_front(ax, boxes: list[Box], cab: Cabinet) -> None:
     _frame(ax, 0, cab.width, 0, cab.height, "Front")
 
 
-def draw_side_section(ax, boxes: list[Box], cab: Cabinet) -> None:
+def draw_side_section(ax, boxes: list[Box], cab: Cabinet,
+                      banded: frozenset = frozenset()) -> None:
     """Seen from the right with the right side panel removed; front is on the left."""
     near_side = max(b.x0 for b in boxes if b.name == "Side")
     keep = [b for b in boxes if not (b.name == "Side" and abs(b.x0 - near_side) < EPS)]
     for b in sorted(keep, key=lambda b: (b.x1, b.x0)):
         _face(ax, b, "x", b.x1, lambda x, y, z: (y, z))
+        if id(b) in banded:  # banding seen edge-on along the part's front
+            ax.plot([b.y0, b.y0], [b.z0, b.z1], color=BAND_COLOR, lw=2.4,
+                    solid_capstyle="butt", zorder=1)
     pad = 0.06 * max(cab.depth, cab.height)
     _dim(ax, 0, cab.depth, -pad, fmt(cab.depth), vertical=False)
     _dim(ax, 0, cab.height, cab.depth + pad, fmt(cab.height), vertical=True)
@@ -210,11 +219,12 @@ def _paint_order(boxes: list[Box]) -> list[Box]:
     return [boxes[i] for i in out]
 
 
-def draw_iso(ax, boxes: list[Box]) -> None:
+def draw_iso(ax, boxes: list[Box], banded: frozenset = frozenset()) -> None:
     us, vs = [], []
     for b in _paint_order(boxes):
         for fixed, at, shade in (("z", b.z1, 1.0), ("y", b.y0, 0.92), ("x", b.x1, 0.8)):
-            xy = _face(ax, b, fixed, at, _iso, shade, lw=0.5)
+            xy = _face(ax, b, fixed, at, _iso, shade, lw=0.5,
+                       band=fixed == "y" and id(b) in banded)
             us += [p[0] for p in xy]
             vs += [p[1] for p in xy]
     _frame(ax, min(us), max(us), min(vs), max(vs), "Isometric")
@@ -222,17 +232,27 @@ def draw_iso(ax, boxes: list[Box]) -> None:
 
 # ---------- pages ----------
 
-def part_lines(boxes: list[Box]) -> list[str]:
+def part_lines(boxes: list[Box], banded: frozenset | None = None) -> list[str]:
+    """Parts table for one cabinet.  With `banded` (ids of banded boxes), adds the
+    banded front-edge length of each part."""
     c: Counter = Counter()
     order = []
+    band = {}
     for b in boxes:
-        key = (b.name, round(b.length, 4), round(b.width, 4), round(b.thickness, 4))
+        is_b = banded is not None and id(b) in banded
+        # banded and unbanded copies of a part (front vs rear top stringer) get own rows
+        key = (b.name, round(b.length, 4), round(b.width, 4), round(b.thickness, 4), is_b)
         if key not in c:
             order.append(key)
+            band[key] = band_length(b) if is_b else None
         c[key] += 1
-    lines = [f"{'qty':>3}  {'part':<14}{'length (grain)':>15} x {'width':<9} x thk"]
+    head = f"{'qty':>3}  {'part':<14}{'length (grain)':>15} x {'width':<9} x thk"
+    lines = [head + ("    banded edge" if banded is not None else "")]
     for k in order:
-        lines.append(f"{c[k]:>3}  {k[0]:<14}{fmt(k[1]):>15} x {fmt(k[2]):<9} x {fmt(k[3])}")
+        ln = f"{c[k]:>3}  {k[0]:<14}{fmt(k[1]):>15} x {fmt(k[2]):<9} x {fmt(k[3]):<6}"
+        if banded is not None:
+            ln += f"  {fmt(band[k]) if band[k] is not None else '-':>12}"
+        lines.append(ln.rstrip())
     return lines
 
 
@@ -245,19 +265,29 @@ def assembly_figure(cab: Cabinet, s: Settings, fig: Figure | None = None) -> Fig
              f"{fmt(cab.depth)} D  ·  {shelves(cab.shelves)}  ·  build {cab.qty}",
              fontsize=10, color="#444444")
 
-    draw_front(fig.add_axes([0.02, 0.33, 0.30, 0.55]), boxes, cab)
-    draw_side_section(fig.add_axes([0.35, 0.33, 0.30, 0.55]), boxes, cab)
-    draw_iso(fig.add_axes([0.68, 0.33, 0.30, 0.55]), boxes)
+    banded = (frozenset(id(b) for b in boxes if is_banded(b, s)) if s.edge_banding
+              else frozenset())
+    draw_front(fig.add_axes([0.02, 0.33, 0.30, 0.55]), boxes, cab, banded)
+    draw_side_section(fig.add_axes([0.35, 0.33, 0.30, 0.55]), boxes, cab, banded)
+    draw_iso(fig.add_axes([0.68, 0.33, 0.30, 0.55]), boxes, banded)
 
     fig.text(0.03, 0.28, "Parts (one cabinet)", fontsize=10, weight="bold")
-    fig.text(0.03, 0.255, "\n".join(part_lines(boxes)), va="top", fontsize=8,
+    table = part_lines(boxes, banded if s.edge_banding else None)
+    fig.text(0.03, 0.255, "\n".join(table), va="top", fontsize=8,
              family="monospace", linespacing=1.35)
 
     names = list(dict.fromkeys(b.name for b in boxes))
     handles = [Patch(fc=_color(n), ec=EDGE, label=n) for n in names]
+    if s.edge_banding:
+        handles.append(Patch(fc=BAND_COLOR, ec=EDGE, label="Edge banding"))
     fig.legend(handles=handles, loc="upper left", bbox_to_anchor=(0.60, 0.29), ncol=2,
                fontsize=8, frameon=False, title="Parts", title_fontsize=9)
-    notes = ["Fine lines on each part show its grain direction.",
+    notes = ["Fine lines on each part show its grain direction."]
+    if s.edge_banding:
+        cb = cabinet_banding(cab, s)
+        notes.append(f"Edge banding (blue): {len(cb.edges)} front edges, "
+                     f"{cb.per_cabinet / 12:.1f} ft per cabinet (before allowance).")
+    notes += [
              f"Back ({fmt(s.back_thickness)}) is stapled to the sides, Back Top and Back Bottom."]
     if cab.type == "base":
         notes.append(f"Top stringers ({fmt(s.top_stringer_width)}) at front and back "

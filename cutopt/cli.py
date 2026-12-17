@@ -61,6 +61,14 @@ def build_parser() -> argparse.ArgumentParser:
                     help="each 3/4\" sheet holds the parts of one cabinet only")
     ap.add_argument("--no-offcuts", action="store_true",
                     help="with --group-by-cabinet: never cut parts from another cabinet's offcuts")
+    ap.add_argument("--edge-banding", action="store_true",
+                    help="report edge banding for the front edges and show it on drawings")
+    ap.add_argument("--band-allowance", type=_len, default=d.band_allowance,
+                    help="extra banding per edge for trimming (default 1)")
+    ap.add_argument("--band-waste", type=float, default=d.band_waste_pct,
+                    help="extra %% banding on top of the total (default 10)")
+    ap.add_argument("--band-roll", type=float, default=d.band_roll_ft,
+                    help="banding roll length in feet, for the roll count (default 50)")
     ap.add_argument("--no-grain", action="store_true",
                     help="allow parts to be rotated (ignore grain direction)")
     ap.add_argument("--no-assembly", action="store_true",
@@ -74,7 +82,9 @@ def settings_from_args(a) -> Settings:
                     sheet_width=a.sheet[1], edge_trim=a.edge_trim,
                     respect_grain=not a.no_grain, grain_style=a.grain_style,
                     group_by_cabinet=a.group_by_cabinet,
-                    use_offcuts=not a.no_offcuts, carcass_thickness=a.thickness,
+                    use_offcuts=not a.no_offcuts,
+                    edge_banding=a.edge_banding, band_allowance=a.band_allowance,
+                    band_waste_pct=a.band_waste, band_roll_ft=a.band_roll, carcass_thickness=a.thickness,
                     back_thickness=a.back_thickness, top_stringer_width=a.top_stringer,
                     back_top_width=a.back_top, back_bottom_width=a.back_bottom)
 

@@ -19,6 +19,10 @@ class Settings:
     group_by_cabinet: bool = False # cut cabinets in CSV order; panels hold one cabinet each
     use_offcuts: bool = True       # grouped mode: fill offcuts with other cabinets' parts
                                    # when that saves a whole sheet
+    edge_banding: bool = False     # report banding & show it on assembly drawings
+    band_allowance: float = 1.0    # extra banding per edge for trimming the overhang
+    band_waste_pct: float = 10.0   # extra % on top of the total
+    band_roll_ft: float = 50.0     # roll length for the "rolls to buy" count; 0 = skip
     grain_style: str = "vertical"  # vertical: sides & back run up/down; horizontal: all parts
 
     # Construction (frameless box, applied back)

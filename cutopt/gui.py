@@ -11,6 +11,7 @@ from matplotlib.figure import Figure
 
 from .assembly import assembly_figure
 from .cabinets import GRAIN_STYLES, load_cabinets
+from .edgebanding import banding_report
 from .instructions import fence_summary, sheet_text
 from .models import Settings
 from .optimizer import optimize
@@ -28,6 +29,9 @@ FIELDS = [  # (attribute, label)
     ("top_stringer_width", "Top stringer width"),
     ("back_top_width", "Back Top width"),
     ("back_bottom_width", "Back Bottom width"),
+    ("band_allowance", "Banding allowance / edge"),
+    ("band_waste_pct", "Banding waste %"),
+    ("band_roll_ft", "Banding roll (ft)"),
 ]
 
 
@@ -51,6 +55,7 @@ class App(ttk.Frame):
         self.grain_style_var = tk.StringVar(value="vertical")
         self.group_var = tk.BooleanVar(value=False)
         self.offcut_var = tk.BooleanVar(value=True)
+        self.band_var = tk.BooleanVar(value=False)
         self._build()
         if csv_path:
             self.after(100, self.run)
@@ -87,6 +92,8 @@ class App(ttk.Frame):
             row=len(FIELDS) + 2, column=0, columnspan=2, sticky="w")
         ttk.Checkbutton(box, text="   Use offcuts across cabinets", variable=self.offcut_var).grid(
             row=len(FIELDS) + 3, column=0, columnspan=2, sticky="w")
+        ttk.Checkbutton(box, text="Edge banding (front edges)", variable=self.band_var).grid(
+            row=len(FIELDS) + 4, column=0, columnspan=2, sticky="w")
 
         exp = ttk.LabelFrame(left, text="Export", padding=6)
         exp.grid(row=1, column=0, sticky="ew", pady=8)
@@ -163,7 +170,8 @@ class App(ttk.Frame):
         return Settings(respect_grain=self.grain_var.get(),
                         grain_style=self.grain_style_var.get(),
                         group_by_cabinet=self.group_var.get(),
-                        use_offcuts=self.offcut_var.get(), **kw)
+                        use_offcuts=self.offcut_var.get(),
+                        edge_banding=self.band_var.get(), **kw)
 
     def run(self):
         path = self.csv_var.get().strip()
@@ -186,6 +194,12 @@ class App(ttk.Frame):
             fs = fence_summary(lay)
             if fs:
                 lines.append("  fence: " + ", ".join(f"{fmt(w)}×{k}" for w, k in fs))
+        if r.settings.edge_banding:
+            b = banding_report(r.cabinets, r.settings)
+            lines += ["", f"Edge banding: {b.edges} edges, {b.net / 12:.1f} ft",
+                      f"  buy {b.gross / 12:.1f} ft"
+                      + (f" ({b.rolls} x {r.settings.band_roll_ft:g} ft rolls)"
+                         if r.settings.band_roll_ft > 0 else "")]
         for w in r.warnings:
             lines += ["", "⚠ " + w]
         self.summary.delete("1.0", "end")
