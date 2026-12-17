@@ -87,7 +87,7 @@ Top            (wall/tall) width - 2 x thk      depth - back
 Top strg. x2   (base) width - 2 x thk           4"
 Back Top       width - 2 x thk                  8" (back is stapled to these)
 Back Bottom    width - 2 x thk                  4"
-Shelf x n      width - 2 x thk - 1/16"         depth - back - 1/2"
+Shelf x n      width - 2 x thk - 1/16"         depth - back - 1/8" *
 Back (1/4")    height                          width
 =============  ==============================  ===================================
 
@@ -106,6 +106,9 @@ end), those parts move there and are marked OFFCUT with a red dashed outline. Tu
 off with ``--no-offcuts`` (GUI: *Use offcuts across cabinets*) for strict grouping.
 1/4" backs are still packed together.
 
+\* face-to-shelf depth (front of the box to the shelf's front edge), default 1/8";
+set it with ``--shelf-setback`` or *Face-to-shelf depth* in the GUI.
+
 These live in ``cutopt/cabinets.py`` (``cabinet_geometry``) if your style is different.
 
 CLI
@@ -119,7 +122,7 @@ CLI
 
 Options: ``--kerf`` (1/8), ``--max-rip`` (48), ``--sheet`` (96x48), ``--edge-trim`` (0),
 ``--thickness`` (3/4), ``--back-thickness`` (1/4), ``--top-stringer`` (4),
-``--back-top`` (8), ``--back-bottom`` (4) (0 = none),
+``--back-top`` (8), ``--back-bottom`` (4) (0 = none), ``--shelf-setback`` (1/8),
 ``--grain-style`` (vertical | horizontal), ``--group-by-cabinet``, ``--no-offcuts``, ``--edge-banding``, ``--no-grain``, ``--no-assembly``.
 
 GUI

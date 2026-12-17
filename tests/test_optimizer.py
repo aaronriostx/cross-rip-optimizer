@@ -292,3 +292,13 @@ def test_edge_banding_does_not_change_cut_sizes():
     b = optimize(load_cabinets(EXAMPLE), Settings(edge_banding=True))
     assert [(p.name, p.length, p.width) for p in a.parts] == \
            [(p.name, p.length, p.width) for p in b.parts]
+
+
+def test_face_to_shelf_depth():
+    cab = Cabinet("B", "base", 36, 30, 24, 1, 1)
+    shelf = next(p for p in cabinet_parts(cab, Settings()) if p.name == "Shelf")
+    assert shelf.width == 23.75 - 0.125            # default 1/8" from the front
+    shelf = next(p for p in cabinet_parts(cab, Settings(shelf_setback=1)) if p.name == "Shelf")
+    assert shelf.width == 22.75
+    with pytest.raises(ValueError, match="shelf setback"):
+        cabinet_parts(cab, Settings(shelf_setback=30))

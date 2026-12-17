@@ -181,6 +181,9 @@ def cabinet_geometry(cab: Cabinet, s: Settings) -> list[Box]:
     if nb > 0:
         boxes.append(Box("Back Bottom", cm, xi0, xi1, bd - t, bd, t, t + nb, "x", "y"))
     c = s.shelf_clearance / 2
+    if cab.shelves and not 0 <= s.shelf_setback < bd - EPS:
+        raise ValueError(f"cabinet {cab.name!r}: shelf setback {s.shelf_setback:g}\" must be "
+                         f"at least 0 and less than the box depth ({bd:g}\")")
     for z in shelf_positions(cab, s)[0]:
         boxes.append(Box("Shelf", cm, xi0 + c, xi1 - c, s.shelf_setback, bd, z, z + t,
                          "x", "z"))

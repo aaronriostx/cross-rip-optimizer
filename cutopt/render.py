@@ -165,7 +165,8 @@ def summary_lines(result: Result) -> list[str]:
              f"  carcass {fmt(s.carcass_thickness)}   back {fmt(s.back_thickness)} (applied)   "
              f"top stringers {fmt(s.top_stringer_width)}   "
              f"back top {fmt(s.back_top_width) if s.back_top_width > 0 else 'none'}   "
-             f"back bottom {fmt(s.back_bottom_width) if s.back_bottom_width > 0 else 'none'}",
+             f"back bottom {fmt(s.back_bottom_width) if s.back_bottom_width > 0 else 'none'}   "
+             f"face-to-shelf {fmt(s.shelf_setback)}",
              "",
              "MATERIALS"]
     for lay in result.layouts:

@@ -54,6 +54,8 @@ def build_parser() -> argparse.ArgumentParser:
                     help="Back Top rail width; 0 = none (default 8)")
     ap.add_argument("--back-bottom", type=_len, default=d.back_bottom_width,
                     help="Back Bottom rail width; 0 = none (default 4)")
+    ap.add_argument("--shelf-setback", type=_len, default=d.shelf_setback,
+                    help="face-to-shelf depth: front of the box to the shelf front (default 1/8)")
     ap.add_argument("--grain-style", choices=["vertical", "horizontal"], default=d.grain_style,
                     help="vertical: sides & back run up/down (default); "
                          "horizontal: every part runs horizontally")
@@ -86,7 +88,8 @@ def settings_from_args(a) -> Settings:
                     edge_banding=a.edge_banding, band_allowance=a.band_allowance,
                     band_waste_pct=a.band_waste, band_roll_ft=a.band_roll, carcass_thickness=a.thickness,
                     back_thickness=a.back_thickness, top_stringer_width=a.top_stringer,
-                    back_top_width=a.back_top, back_bottom_width=a.back_bottom)
+                    back_top_width=a.back_top, back_bottom_width=a.back_bottom,
+                    shelf_setback=a.shelf_setback)
 
 
 def main(argv: list[str] | None = None) -> int:

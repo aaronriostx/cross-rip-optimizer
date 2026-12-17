@@ -29,6 +29,7 @@ FIELDS = [  # (attribute, label)
     ("top_stringer_width", "Top stringer width"),
     ("back_top_width", "Back Top width"),
     ("back_bottom_width", "Back Bottom width"),
+    ("shelf_setback", "Face-to-shelf depth"),
     ("band_allowance", "Banding allowance / edge"),
     ("band_waste_pct", "Banding waste %"),
     ("band_roll_ft", "Banding roll (ft)"),

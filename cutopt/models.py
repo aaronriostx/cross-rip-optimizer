@@ -31,7 +31,7 @@ class Settings:
     top_stringer_width: float = 4.0   # base cabinets get 2 top stringers instead of a top
     back_top_width: float = 8.0      # Back Top rail, every cabinet; 0 = none
     back_bottom_width: float = 4.0   # Back Bottom rail, every cabinet; 0 = none
-    shelf_setback: float = 0.5     # shelves shorter (front-to-back) than the box
+    shelf_setback: float = 0.125   # face-to-shelf: front of the box to the shelf's front edge
     shelf_clearance: float = 1 / 16  # shelves narrower than the interior width
 
     @property
