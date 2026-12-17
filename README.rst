@@ -32,6 +32,9 @@ Each cabinet also gets an assembly page (in the PDF, as ``assembly_<name>.png`` 
 * **Isometric** - the assembled box from the front-right-top
 * a parts table for one cabinet
 
+Fine lines on every part show its grain direction (end-grain faces and 1/4" edges stay plain),
+so the vertical and horizontal grain styles are easy to tell apart.
+
 The drawings and the cut list come from the same 3D model (``cabinet_geometry`` in
 ``cutopt/cabinets.py``), so they always agree. Use ``--no-assembly`` to leave them out.
 
@@ -82,6 +85,16 @@ horizontally. ``--grain-style horizontal`` (or *Grain style* in the GUI) runs ev
 part horizontally: sides front-to-back, back left-to-right. A part that can't fit
 the sheet that way (e.g. the side of an 84" tall cabinet) is turned with a warning.
 
+Group by cabinet: ``--group-by-cabinet`` (or the *Group cuts by cabinet* checkbox) cuts
+the 3/4" parts cabinet by cabinet, in CSV order, so you can build one cabinet at a time.
+Each panel (crosscut strip) holds one cabinet's parts and is labelled with it; a sheet
+holds as many cabinets as fit, and parts that don't fit carry over to the next sheet.
+Then offcuts are put to use: if a whole sheet can be saved by cutting its parts from
+the scrap on other sheets (leftover width beside a panel, or leftover length at a sheet's
+end), those parts move there and are marked OFFCUT with a red dashed outline. Turn this
+off with ``--no-offcuts`` (GUI: *Use offcuts across cabinets*) for strict grouping.
+1/4" backs are still packed together.
+
 These live in ``cutopt/cabinets.py`` (``cabinet_geometry``) if your style is different.
 
 CLI
@@ -96,7 +109,7 @@ CLI
 Options: ``--kerf`` (1/8), ``--max-rip`` (48), ``--sheet`` (96x48), ``--edge-trim`` (0),
 ``--thickness`` (3/4), ``--back-thickness`` (1/4), ``--top-stringer`` (4),
 ``--back-top`` (8), ``--back-bottom`` (4) (0 = none),
-``--grain-style`` (vertical | horizontal), ``--no-grain``, ``--no-assembly``.
+``--grain-style`` (vertical | horizontal), ``--group-by-cabinet``, ``--no-offcuts``, ``--no-grain``, ``--no-assembly``.
 
 GUI
 ---

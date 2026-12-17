@@ -49,6 +49,8 @@ class App(ttk.Frame):
         self.vars = {}
         self.grain_var = tk.BooleanVar(value=True)
         self.grain_style_var = tk.StringVar(value="vertical")
+        self.group_var = tk.BooleanVar(value=False)
+        self.offcut_var = tk.BooleanVar(value=True)
         self._build()
         if csv_path:
             self.after(100, self.run)
@@ -81,6 +83,10 @@ class App(ttk.Frame):
                      state="readonly", width=10).grid(row=len(FIELDS), column=1, pady=1)
         ttk.Checkbutton(box, text="Respect grain direction", variable=self.grain_var).grid(
             row=len(FIELDS) + 1, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        ttk.Checkbutton(box, text="Group cuts by cabinet", variable=self.group_var).grid(
+            row=len(FIELDS) + 2, column=0, columnspan=2, sticky="w")
+        ttk.Checkbutton(box, text="   Use offcuts across cabinets", variable=self.offcut_var).grid(
+            row=len(FIELDS) + 3, column=0, columnspan=2, sticky="w")
 
         exp = ttk.LabelFrame(left, text="Export", padding=6)
         exp.grid(row=1, column=0, sticky="ew", pady=8)
@@ -155,7 +161,9 @@ class App(ttk.Frame):
         if kw["sheet_width"] > kw["sheet_length"]:
             kw["sheet_width"], kw["sheet_length"] = kw["sheet_length"], kw["sheet_width"]
         return Settings(respect_grain=self.grain_var.get(),
-                        grain_style=self.grain_style_var.get(), **kw)
+                        grain_style=self.grain_style_var.get(),
+                        group_by_cabinet=self.group_var.get(),
+                        use_offcuts=self.offcut_var.get(), **kw)
 
     def run(self):
         path = self.csv_var.get().strip()
@@ -170,7 +178,7 @@ class App(ttk.Frame):
         r = self.result
         self.colors = _cabinet_colors(r)
         self.pages = [(lay, sh) for lay in r.layouts for sh in lay.sheets]
-        self.page_box["values"] = [f"{lay.material} — Sheet {sh.index} of {len(lay.sheets)}"
+        self.page_box["values"] = [f"{lay.material} — {sh.title} ({sh.index}/{len(lay.sheets)})"
                                    for lay, sh in self.pages]
         lines = [f"{len(r.cabinets)} cabinet rows, {len(r.parts)} parts", ""]
         for lay in r.layouts:

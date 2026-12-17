@@ -15,6 +15,7 @@ sheets, then fewest trim cuts, then fewest panels.
 
 from __future__ import annotations
 
+import copy
 import math
 import random
 
@@ -115,15 +116,17 @@ def _score(sheets: list[Sheet], s: Settings):
     return (len(sheets), n_trims, n_segs, least_used)
 
 
-def _finalize(sheets: list[Sheet], s: Settings) -> None:
-    """Order panels/parts and assign coordinates + flags."""
+def _finalize(sheets: list[Sheet], s: Settings, reorder: bool = True) -> None:
+    """Order panels/parts and assign coordinates + flags.  With reorder=False the
+    sheet and panel order is kept (grouped-by-cabinet cutting order)."""
     _, uw = usable(s)
     t = s.edge_trim
-    # Fuller sheets first; within a sheet, longest panel first.
-    sheets.sort(key=lambda sh: sh.part_area, reverse=True)
+    if reorder:  # fuller sheets first; within a sheet, longest panel first
+        sheets.sort(key=lambda sh: sh.part_area, reverse=True)
     for n, sh in enumerate(sheets, start=1):
         sh.index = n
-        sh.segments.sort(key=lambda g: g.length, reverse=True)
+        if reorder:
+            sh.segments.sort(key=lambda g: g.length, reverse=True)
         x = t
         for seg in sh.segments:
             seg.x = x
@@ -141,7 +144,11 @@ def _finalize(sheets: list[Sheet], s: Settings) -> None:
 
 
 def optimize_material(parts: list[Part], material: str, s: Settings,
-                      warnings: list[str], restarts: int = 60) -> Layout:
+                      warnings: list[str], restarts: int = 60,
+                      objective: str = "sheets") -> Layout:
+    """objective "sheets": fewest sheets (then trims, panels).  objective "length":
+    shortest total panel length (then trims), for when the parts share sheets with
+    other cabinets and every inch of sheet length left over is used by the next one."""
     opts = _prepare(parts, s, warnings)
     for p in parts:
         if all(o[1] > s.max_rip + EPS for o in opts[p.uid]):
@@ -163,7 +170,11 @@ def optimize_material(parts: list[Part], material: str, s: Settings,
     def consider(segs):
         nonlocal best, best_score
         sheets = _pack_sheets(segs, material, s)
-        sc = _score(sheets, s)
+        if objective == "length":
+            trims = sum(p.length < g.length - EPS for g in segs for p in g.placements)
+            sc = (sum(g.length for g in segs) + s.kerf * len(segs), trims)
+        else:
+            sc = _score(sheets, s)
         if best_score is None or sc < best_score:
             best, best_score = sheets, sc
 
@@ -190,6 +201,120 @@ def optimize(cabinets: list[Cabinet], s: Settings) -> Result:
     layouts = []
     for material in (s.carcass_material, s.back_material):
         mat_parts = [p for p in parts if p.material == material]
-        if mat_parts:
+        if not mat_parts:
+            continue
+        # Backs are one part per cabinet, so grouping them would waste a sheet each.
+        if s.group_by_cabinet and material == s.carcass_material:
+            layouts.append(_optimize_grouped(mat_parts, material, s, warnings))
+        else:
             layouts.append(optimize_material(mat_parts, material, s, warnings))
     return Result(cabinets, parts, layouts, s, warnings)
+
+
+def _optimize_grouped(parts: list[Part], material: str, s: Settings,
+                      warnings: list[str]) -> Layout:
+    """Cut cabinets in CSV order.  Each cabinet's parts are optimized into panels of
+    their own; panels then fill the current sheet, and whatever doesn't fit carries over
+    to the next sheet(s).  The next cabinet starts in the space left on the last one."""
+    ul, _ = usable(s)
+
+    def fits(sh: Sheet, seg: Segment) -> bool:
+        need = seg.length if not sh.segments else sh.used_length(s.kerf) + s.kerf + seg.length
+        return need <= ul + EPS
+
+    by_cab: dict[str, list[Part]] = {}
+    for p in parts:
+        by_cab.setdefault(p.cabinet, []).append(p)
+    sheets: list[Sheet] = []
+    for cab, cab_parts in by_cab.items():
+        segs = [g for sh in optimize_material(cab_parts, material, s, warnings,
+                                              objective="length").sheets
+                for g in sh.segments]
+        for g in segs:
+            g.cabinet = cab
+        segs.sort(key=lambda g: g.length, reverse=True)
+        rest = segs
+        if sheets:  # use up the end of the current sheet first
+            cur, rest = sheets[-1], []
+            for g in segs:
+                if fits(cur, g):
+                    cur.segments.append(g)
+                else:
+                    rest.append(g)
+        if rest:
+            new = _pack_sheets(rest, material, s)
+            # Fullest first, so the sheet with the most room left is the one the next
+            # cabinet continues on.
+            new.sort(key=lambda sh: sh.used_length(s.kerf), reverse=True)
+            for sh in new:
+                sh.segments.sort(key=lambda g: g.length, reverse=True)
+            sheets += new
+    if s.use_offcuts:
+        sheets = _reuse_offcuts(sheets, material, s)
+    _finalize(sheets, s, reorder=False)
+    return Layout(material, sheets, s)
+
+
+def _reuse_offcuts(sheets: list[Sheet], material: str, s: Settings) -> list[Sheet]:
+    """Eliminate whole sheets by cutting their parts from offcuts on the other sheets.
+
+    Tries the emptiest sheets first and keeps a move only if every part of the sheet
+    finds a home, so grouping is given up only where it saves a sheet of plywood."""
+    changed = True
+    while changed and len(sheets) > 1:
+        changed = False
+        for victim in sorted(range(len(sheets)), key=lambda i: sheets[i].part_area):
+            trial = copy.deepcopy(sheets)
+            parts = [p.part for g in trial[victim].segments for p in g.placements]
+            others = trial[:victim] + trial[victim + 1:]
+            if _place_in_offcuts(parts, others, material, s):
+                sheets, changed = others, True
+                break
+    return sheets
+
+
+def _place_in_offcuts(parts: list[Part], sheets: list[Sheet], material: str,
+                      s: Settings) -> bool:
+    """Place `parts` into offcuts of `sheets` (mutated).  True if all were placed."""
+    ul, uw = usable(s)
+    opts = _prepare(parts, s, [])
+
+    # 1. Leftover width beside existing panels: rip the part from the strip.
+    #    Prefer no trim cut, then the tightest fit.
+    remaining = []
+    for p in sorted(parts, key=lambda p: p.area, reverse=True):
+        best, best_score = None, None
+        for sh in sheets:
+            for g in sh.segments:
+                for pl, pw, rot in opts[p.uid]:
+                    if pl > g.length + EPS or not _fits(g, pw, s, uw):
+                        continue
+                    left = uw - (g.used_width(s.kerf) + s.kerf + pw)
+                    score = (pl < g.length - EPS, left)
+                    if best_score is None or score < best_score:
+                        best, best_score = (g, pl, pw, rot), score
+        if best is None:
+            remaining.append(p)
+            continue
+        g, pl, pw, rot = best
+        g.placements.append(Placement(p, pl, pw, rot, offcut=True))
+
+    # 2. Leftover length at sheet ends: new panels for the rest.
+    if remaining:
+        segs = [g for sh in optimize_material(remaining, material, s, [], restarts=20,
+                                              objective="length").sheets
+                for g in sh.segments]
+        for g in sorted(segs, key=lambda g: g.length, reverse=True):
+            g.offcut = True
+            g.cabinet = ", ".join(dict.fromkeys(p.part.cabinet for p in g.placements))
+            for p in g.placements:
+                p.offcut = True
+            best, best_left = None, None
+            for sh in sheets:
+                left = ul - (sh.used_length(s.kerf) + s.kerf + g.length)
+                if left >= -EPS and (best_left is None or left < best_left):
+                    best, best_left = sh, left
+            if best is None:
+                return False
+            best.segments.append(g)
+    return True

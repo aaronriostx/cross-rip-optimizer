@@ -41,7 +41,9 @@ def sheet_cuts(sheet: Sheet, layout: Layout) -> list[Cut]:
         n += 1
         cuts.append(Cut(n, "crosscut", TRACK,
                         f"Crosscut {fmt(seg.length)} from the end -> Panel {panel_letter(i)} "
-                        f"({fmt(seg.length)} long)", seg.length,
+                        f"({fmt(seg.length)} long)"
+                        + (f" [{'offcut: ' if seg.offcut else ''}{seg.cabinet}]" if seg.cabinet else ""),
+                        seg.length,
                         (end + s.kerf / 2, 0, end + s.kerf / 2, sheet.width)))
 
     # Stage 2: rips on the table saw, panel by panel.
@@ -56,10 +58,11 @@ def sheet_cuts(sheet: Sheet, layout: Layout) -> list[Cut]:
             if p.track_rip:
                 cuts.append(Cut(n, "track-rip", TRACK,
                                 f"Panel {letter}: TRACK SAW rip {fmt(p.width)} wide "
-                                f"(over max rip) -> {p.part.label}", p.width, ln))
+                                f"(over max rip) -> {p.part.label}{' (offcut)' if p.offcut else ''}", p.width, ln))
             else:
                 cuts.append(Cut(n, "rip", TABLE,
-                                f"Panel {letter}: rip, fence at {fmt(p.width)} -> {p.part.label}",
+                                f"Panel {letter}: rip, fence at {fmt(p.width)} -> {p.part.label}"
+                                f"{' (offcut)' if p.offcut else ''}",
                                 p.width, ln))
 
     # Stage 3: trim parts that are shorter than their panel.
@@ -76,7 +79,7 @@ def sheet_cuts(sheet: Sheet, layout: Layout) -> list[Cut]:
 
 def sheet_text(sheet: Sheet, layout: Layout, total: int) -> list[str]:
     s = layout.settings
-    lines = [f"Sheet {sheet.index} of {total} — {layout.material} "
+    lines = [f"{sheet.title} ({sheet.index} of {total}) — {layout.material} "
              f"({fmt(sheet.length)} x {fmt(sheet.width)}), waste {sheet.waste_pct:.0f}%"]
     if s.edge_trim > EPS:
         lines.append(f"  First trim {fmt(s.edge_trim)} off all four edges.")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 from matplotlib.backends.backend_pdf import PdfPages
@@ -46,19 +47,26 @@ def draw_sheet(ax, sheet: Sheet, layout: Layout, colors: dict[str, str] | None =
 
     ax.set_aspect("equal")
     ax.set_xlim(-2, L + 2)
-    ax.set_ylim(-4, W + 5)
+    ax.set_ylim(-4, W + (7 if any(g.cabinet for g in sheet.segments) else 5))
     ax.axis("off")
 
     # Sheet: hatched background = waste.
     ax.add_patch(Rectangle((0, 0), L, W, fc="#eeeeee", ec="black", lw=1.5, hatch="///",
                            zorder=1))
     for i, seg in enumerate(sheet.segments):
-        ax.text(seg.x + seg.length / 2, W + 1.2, f"Panel {panel_letter(i)}  ({fmt(seg.length)})",
+        head = f"Panel {panel_letter(i)}  ({fmt(seg.length)})"
+        if seg.cabinet:
+            head += f"\n{'Offcut: ' if seg.offcut else ''}{seg.cabinet}"
+        ax.text(seg.x + seg.length / 2, W + 1.2, head,
                 ha="center", va="bottom", fontsize=7.5, weight="bold", color="#8a1c1c")
         for p in seg.placements:
             col = colors.get(p.part.cabinet.split(" #")[0], "#dddddd")
             ax.add_patch(Rectangle((p.x, p.y), p.length, p.width, fc=col, ec="#333333",
                                    lw=0.8, zorder=2))
+            if p.offcut:  # part for another cabinet, cut from this sheet's scrap
+                ax.add_patch(Rectangle((p.x + 0.35, p.y + 0.35), p.length - 0.7,
+                                       p.width - 0.7, fc="none", ec="#c0392b", lw=1.3,
+                                       ls=(0, (4, 2)), zorder=2.5))
             _label(ax, p, pts_per_inch)
 
     for c in sheet_cuts(sheet, layout):
@@ -81,11 +89,12 @@ def draw_sheet(ax, sheet: Sheet, layout: Layout, colors: dict[str, str] | None =
 def _label(ax, p, ppi: float) -> None:
     w_pt, h_pt = p.length * ppi, p.width * ppi
     dims = f"{fmt(p.length)} x {fmt(p.width)}"
-    flags = ("  ⟲" if p.rotated else "") + ("  TRIM" if p.needs_trim else "")
-    multi = f"{p.part.cabinet}\n{p.part.name}\n{dims}{flags}"
+    flags = (("  ⟲" if p.rotated else "") + ("  TRIM" if p.needs_trim else "")
+             + ("  OFFCUT" if p.offcut else ""))
+    multi = f"{p.part.cabinet}\n{p.part.name}\n{dims}" + (f"\n{flags.strip()}" if flags else "")
     single = f"{p.part.cabinet} · {p.part.name} · {dims}{flags}"
     cx, cy = p.x + p.length / 2, p.y + p.width / 2
-    for text, lines in ((multi, 3), (single, 1)):
+    for text, lines in ((multi, multi.count("\n") + 1), (single, 1)):
         longest = max(len(t) for t in text.split("\n"))
         size = min(8.0, h_pt / (lines * 1.6), w_pt / (longest * 0.62))
         if size >= 4.5 or lines == 1:
@@ -97,15 +106,22 @@ def _label(ax, p, ppi: float) -> None:
 def sheet_figure(sheet: Sheet, layout: Layout, total: int,
                  colors: dict[str, str] | None = None) -> Figure:
     fig = Figure(figsize=PAGE)
-    ax = fig.add_axes([0.03, 0.35, 0.94, 0.58])
+    cabs = sheet.cabinets
+    ax = fig.add_axes([0.03, 0.35, 0.94, 0.55 if cabs else 0.58])
     draw_sheet(ax, sheet, layout, colors)
     fig.text(0.03, 0.95, f"{layout.material} — Sheet {sheet.index} of {total}", fontsize=14,
              weight="bold")
+    if cabs:
+        sub_ = "Cabinets, in cutting order:  " + "  →  ".join(cabs)
+        if sheet.offcut_cabinets:
+            sub_ += "      ·      from offcuts: " + ", ".join(sheet.offcut_cabinets)
+        fig.text(0.03, 0.918, sub_, fontsize=10, color="#8a1c1c")
     fig.text(0.97, 0.95, f"waste {sheet.waste_pct:.0f}%   kerf {fmt(layout.settings.kerf)}   "
              f"max rip {fmt(layout.settings.max_rip)}", fontsize=9, ha="right")
-    legend = ("Cut order: red dashed = track-saw crosscut  ·  blue = table-saw rip  ·  "
-              "purple dashed = track-saw rip  ·  orange dotted = trim to length  ·  "
-              "hatched = waste/offcut")
+    legend = ("Lines: red dashed = track-saw crosscut · blue = table-saw rip · purple dashed = "
+              "track-saw rip · orange dotted = trim to length · hatched = waste")
+    if any(p.offcut for g in sheet.segments for p in g.placements):
+        legend += " · red dashed box = cut from another cabinet's offcut"
     fig.text(0.03, 0.335, legend, fontsize=7, color="#444444")
     lines = sheet_text(sheet, layout, total)[1:]
     _text_columns(fig, lines, top=0.31, bottom=0.03)
@@ -113,13 +129,23 @@ def sheet_figure(sheet: Sheet, layout: Layout, total: int,
 
 
 def _text_columns(fig: Figure, lines: list[str], top: float, bottom: float,
-                  ncols: int = 2, size: float = 7.5) -> None:
+                  ncols: int | None = None, size: float = 7.5) -> None:
+    """Monospace text in columns. With ncols=None, picks 1-3 columns, whichever allows
+    the largest font (<= size) that fits both the height and the longest line."""
     height_pt = (top - bottom) * fig.get_figheight() * 72
-    while True:
-        per_col = max(1, int(height_pt / (size * 1.3)))
-        if per_col * ncols >= len(lines) or size <= 5:
-            break
-        size -= 0.5
+    width_pt = 0.94 * fig.get_figwidth() * 72
+    longest = max((len(ln) for ln in lines), default=1)
+
+    def fit(n: int) -> float:
+        rows = math.ceil(len(lines) / n)
+        by_h = height_pt / (max(rows, 1) * 1.3)
+        by_w = (width_pt / n - 12) / (longest * 0.6)   # monospace glyph ~0.6 em wide
+        return min(size, by_h, by_w)
+
+    if ncols is None:
+        ncols = max((1, 2, 3), key=lambda n: (round(fit(n), 2), -n))
+    size = max(fit(ncols), 4.0)
+    per_col = max(1, math.ceil(len(lines) / ncols))
     width = 0.94 / ncols
     for c in range(ncols):
         chunk = lines[c * per_col:(c + 1) * per_col]
@@ -133,7 +159,8 @@ def summary_lines(result: Result) -> list[str]:
     lines = ["SETTINGS",
              f"  sheet {fmt(s.sheet_length)} x {fmt(s.sheet_width)}   kerf {fmt(s.kerf)}   "
              f"max rip {fmt(s.max_rip)}   edge trim {fmt(s.edge_trim)}   "
-             f"grain {s.grain_style + (' (respected)' if s.respect_grain else ' (ignored)')}",
+             f"grain {s.grain_style + (' (respected)' if s.respect_grain else ' (ignored)')}"
+             + ("   one cabinet per sheet" if s.group_by_cabinet else ""),
              f"  carcass {fmt(s.carcass_thickness)}   back {fmt(s.back_thickness)} (applied)   "
              f"top stringers {fmt(s.top_stringer_width)}   "
              f"back top {fmt(s.back_top_width) if s.back_top_width > 0 else 'none'}   "
@@ -166,7 +193,7 @@ def summary_figures(result: Result) -> list[Figure]:
         fig = Figure(figsize=PAGE)
         fig.text(0.03, 0.95, "Cut Plan Summary" + (" (cont.)" if i else ""), fontsize=14,
                  weight="bold")
-        _text_columns(fig, lines[i:i + per_page], top=0.91, bottom=0.03, size=7)
+        _text_columns(fig, lines[i:i + per_page], top=0.91, bottom=0.03, ncols=2, size=7)
         figs.append(fig)
     return figs
 

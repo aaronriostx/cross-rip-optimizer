@@ -16,6 +16,9 @@ class Settings:
     sheet_width: float = 48.0      # across the grain
     edge_trim: float = 0.0         # trimmed off every sheet edge (0 = use factory edges)
     respect_grain: bool = True     # False lets parts rotate 90 degrees
+    group_by_cabinet: bool = False # cut cabinets in CSV order; panels hold one cabinet each
+    use_offcuts: bool = True       # grouped mode: fill offcuts with other cabinets' parts
+                                   # when that saves a whole sheet
     grain_style: str = "vertical"  # vertical: sides & back run up/down; horizontal: all parts
 
     # Construction (frameless box, applied back)
@@ -81,6 +84,7 @@ class Placement:
     y: float = 0.0     # position on sheet (across grain)
     needs_trim: bool = False   # shorter than its panel -> crosscut to length after ripping
     track_rip: bool = False    # wider than max rip -> rip with the track saw
+    offcut: bool = False       # grouped mode: cut from another cabinet's offcut
 
 
 @dataclass
@@ -89,6 +93,8 @@ class Segment:
     length: float
     placements: list[Placement] = field(default_factory=list)
     x: float = 0.0
+    cabinet: str = ""   # set when cuts are grouped by cabinet: the cabinet this panel is for
+    offcut: bool = False  # grouped mode: panel cut from a sheet's leftover end for other cabinets
 
     def used_width(self, kerf: float) -> float:
         if not self.placements:
@@ -103,6 +109,22 @@ class Sheet:
     width: float
     segments: list[Segment] = field(default_factory=list)
     index: int = 0
+    @property
+    def cabinets(self) -> list[str]:
+        """Cabinets on this sheet in cutting order (only when grouped by cabinet)."""
+        return list(dict.fromkeys(g.cabinet for g in self.segments
+                                  if g.cabinet and not g.offcut))
+
+    @property
+    def offcut_cabinets(self) -> list[str]:
+        """Cabinets with parts cut from this sheet's offcuts (grouped mode)."""
+        return list(dict.fromkeys(p.part.cabinet for g in self.segments
+                                  for p in g.placements if p.offcut))
+
+    @property
+    def title(self) -> str:
+        cabs = self.cabinets
+        return f"Sheet {self.index}" + (f" — {', '.join(cabs)}" if cabs else "")
 
     def used_length(self, kerf: float) -> float:
         if not self.segments:

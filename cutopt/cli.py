@@ -57,6 +57,10 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--grain-style", choices=["vertical", "horizontal"], default=d.grain_style,
                     help="vertical: sides & back run up/down (default); "
                          "horizontal: every part runs horizontally")
+    ap.add_argument("--group-by-cabinet", action="store_true",
+                    help="each 3/4\" sheet holds the parts of one cabinet only")
+    ap.add_argument("--no-offcuts", action="store_true",
+                    help="with --group-by-cabinet: never cut parts from another cabinet's offcuts")
     ap.add_argument("--no-grain", action="store_true",
                     help="allow parts to be rotated (ignore grain direction)")
     ap.add_argument("--no-assembly", action="store_true",
@@ -68,7 +72,9 @@ def build_parser() -> argparse.ArgumentParser:
 def settings_from_args(a) -> Settings:
     return Settings(kerf=a.kerf, max_rip=a.max_rip, sheet_length=a.sheet[0],
                     sheet_width=a.sheet[1], edge_trim=a.edge_trim,
-                    respect_grain=not a.no_grain, grain_style=a.grain_style, carcass_thickness=a.thickness,
+                    respect_grain=not a.no_grain, grain_style=a.grain_style,
+                    group_by_cabinet=a.group_by_cabinet,
+                    use_offcuts=not a.no_offcuts, carcass_thickness=a.thickness,
                     back_thickness=a.back_thickness, top_stringer_width=a.top_stringer,
                     back_top_width=a.back_top, back_bottom_width=a.back_bottom)
 

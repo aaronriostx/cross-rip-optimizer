@@ -218,3 +218,53 @@ def test_horizontal_grain_style_runs_sides_and_back_horizontally():
 def test_bad_grain_style():
     with pytest.raises(ValueError, match="grain style"):
         cabinet_parts(Cabinet("B", "base", 36, 30, 24, 1, 0), Settings(grain_style="diagonal"))
+
+
+def test_group_by_cabinet_cuts_cabinets_in_order():
+    s = Settings(group_by_cabinet=True, use_offcuts=False)
+    r = optimize(load_cabinets(EXAMPLE), s)
+    _check_layout(r)
+    carcass = next(l for l in r.layouts if l.material == s.carcass_material)
+    expected = list(dict.fromkeys(p.cabinet for p in r.parts if p.material == s.carcass_material))
+    assert _cabinet_sequence(carcass) == expected
+    assert [sh.index for sh in carcass.sheets] == list(range(1, len(carcass.sheets) + 1))
+    # sharing sheets between cabinets beats giving each cabinet its own sheets
+    own = sum(len(optimize([c], Settings()).layouts[0].sheets) for c in
+              [Cabinet(**{**vars(c), "qty": 1}) for c in load_cabinets(EXAMPLE) for _ in range(c.qty)])
+    assert len(carcass.sheets) < own
+    assert any(len(sh.cabinets) > 1 for sh in carcass.sheets)
+    assert not any(p.offcut for p in carcass.parts)
+    # backs are still packed together
+    backs = next(l for l in r.layouts if l.material == s.back_material)
+    assert all(sh.cabinets == [] for sh in backs.sheets)
+
+
+def _cabinet_sequence(layout):
+    """Order cabinets are cut in, ignoring parts cut from other cabinets' offcuts."""
+    seq = []
+    for sh in layout.sheets:
+        for seg in sh.segments:
+            if seg.offcut:
+                continue
+            for p in seg.placements:
+                if not p.offcut:
+                    assert p.part.cabinet == seg.cabinet
+            if not seq or seq[-1] != seg.cabinet:
+                seq.append(seg.cabinet)
+    return seq
+
+
+def test_offcuts_save_sheets_but_keep_grouping():
+    base = dict(group_by_cabinet=True)
+    strict = optimize(load_cabinets(EXAMPLE), Settings(**base, use_offcuts=False)).layouts[0]
+    r = optimize(load_cabinets(EXAMPLE), Settings(**base))
+    _check_layout(r)
+    lay = r.layouts[0]
+    assert len(lay.sheets) < len(strict.sheets)
+    # everything not cut from an offcut is still grouped, in CSV order
+    expected = list(dict.fromkeys(p.cabinet for p in r.parts if p.material == lay.material))
+    seq = _cabinet_sequence(lay)
+    assert seq == [c for c in expected if c in seq]
+    moved = [p for p in lay.parts if p.offcut]
+    assert moved and all(p.part.cabinet in sh.offcut_cabinets
+                         for sh in lay.sheets for g in sh.segments for p in g.placements if p.offcut)
