@@ -7,7 +7,7 @@ from collections import Counter
 
 from matplotlib.colors import to_rgb
 from matplotlib.figure import Figure
-from matplotlib.patches import Patch, Polygon, Rectangle
+from matplotlib.patches import Patch, Polygon
 
 from .cabinets import Box, cabinet_geometry, shelf_positions
 from .models import EPS, Cabinet, Result, Settings
@@ -37,11 +37,68 @@ def _color(name: str, shade: float = 1.0):
     return (r * shade, g * shade, b * shade)
 
 
-# ---------- orthographic views ----------
+# ---------- grain lines ----------
 
-def _rects(ax, items) -> None:
-    for (u0, v0, u1, v1), bx in items:
-        ax.add_patch(Rectangle((u0, v0), u1 - u0, v1 - v0, fc=_color(bx.name), ec=EDGE, lw=0.7))
+GRAIN_SPACING = 1.75   # inches between grain lines
+GRAIN_WAVE = 0.12      # amplitude of the gentle wave, inches
+GRAIN_PERIOD = 9.0     # wavelength, inches
+
+
+def _bounds(b: Box, axis: str) -> tuple[float, float]:
+    return {"x": (b.x0, b.x1), "y": (b.y0, b.y1), "z": (b.z0, b.z1)}[axis]
+
+
+def grain_lines(b: Box, fixed: str, at: float) -> list[list[tuple[float, float, float]]]:
+    """3D polylines showing the grain on the face of `b` where axis `fixed` == `at`.
+
+    Lines run along b.grain, spaced across the face. End-grain faces (the grain runs
+    into the face) and very thin edges (e.g. 1/4" back edges) get none."""
+    if b.grain == fixed:
+        return []
+    (across,) = {"x", "y", "z"} - {fixed, b.grain}
+    g0, g1 = _bounds(b, b.grain)
+    a0, a1 = _bounds(b, across)
+    w = a1 - a0
+    if w < 0.3:
+        return []
+    n = max(1, int(w / GRAIN_SPACING))
+    amp = min(GRAIN_WAVE, w / (4 * n))
+    steps = max(2, int(g1 - g0) + 1)
+    lines = []
+    for i in range(n):
+        a = a0 + (i + 0.5) * w / n
+        phase = (a * 1.7 + g0 * 0.3) % (2 * math.pi)
+        pts = []
+        for k in range(steps):
+            g = g0 + (g1 - g0) * k / (steps - 1)
+            p = {fixed: at, b.grain: g,
+                 across: a + amp * math.sin(2 * math.pi * g / GRAIN_PERIOD + phase)}
+            pts.append((p["x"], p["y"], p["z"]))
+        lines.append(pts)
+    return lines
+
+
+def _face(ax, b: Box, fixed: str, at: float, proj, shade: float = 1.0, lw: float = 0.7):
+    """Draw one face of a box (fill + outline) and its grain lines."""
+    (u_ax, v_ax) = [a for a in ("x", "y", "z") if a != fixed]
+    (u0, u1), (v0, v1) = _bounds(b, u_ax), _bounds(b, v_ax)
+    corners = []
+    for cu, cv in ((u0, v0), (u1, v0), (u1, v1), (u0, v1)):
+        p = {fixed: at, u_ax: cu, v_ax: cv}
+        corners.append(proj(p["x"], p["y"], p["z"]))
+    # Everything on zorder 1 so faces and grain lines paint strictly in call order
+    # (matplotlib otherwise draws all lines above all patches).
+    ax.add_patch(Polygon(corners, closed=True, fc=_color(b.name, shade), ec="none", zorder=1))
+    line_color = _color(b.name, shade * 0.74)
+    for pts in grain_lines(b, fixed, at):
+        uv = [proj(*p) for p in pts]
+        ax.plot([q[0] for q in uv], [q[1] for q in uv], color=line_color, lw=0.4,
+                solid_capstyle="butt", zorder=1)
+    ax.add_patch(Polygon(corners, closed=True, fc="none", ec=EDGE, lw=lw, zorder=1))
+    return corners
+
+
+# ---------- orthographic views ----------
 
 
 def _dim(ax, a, b, offset: float, text: str, vertical: bool) -> None:
@@ -69,8 +126,8 @@ def _frame(ax, umin, umax, vmin, vmax, title: str) -> None:
 
 def draw_front(ax, boxes: list[Box], cab: Cabinet) -> None:
     """Looking at the open front (no doors). Nearest faces are drawn last."""
-    order = sorted(boxes, key=lambda b: -b.y0)
-    _rects(ax, [((b.x0, b.z0, b.x1, b.z1), b) for b in order])
+    for b in sorted(boxes, key=lambda b: -b.y0):
+        _face(ax, b, "y", b.y0, lambda x, y, z: (x, z))
     pad = 0.06 * max(cab.width, cab.height)
     _dim(ax, 0, cab.width, -pad, fmt(cab.width), vertical=False)
     _dim(ax, 0, cab.height, -pad, fmt(cab.height), vertical=True)
@@ -89,8 +146,8 @@ def draw_side_section(ax, boxes: list[Box], cab: Cabinet) -> None:
     """Seen from the right with the right side panel removed; front is on the left."""
     near_side = max(b.x0 for b in boxes if b.name == "Side")
     keep = [b for b in boxes if not (b.name == "Side" and abs(b.x0 - near_side) < EPS)]
-    order = sorted(keep, key=lambda b: (b.x1, b.x0))
-    _rects(ax, [((b.y0, b.z0, b.y1, b.z1), b) for b in order])
+    for b in sorted(keep, key=lambda b: (b.x1, b.x0)):
+        _face(ax, b, "x", b.x1, lambda x, y, z: (y, z))
     pad = 0.06 * max(cab.depth, cab.height)
     _dim(ax, 0, cab.depth, -pad, fmt(cab.depth), vertical=False)
     _dim(ax, 0, cab.height, cab.depth + pad, fmt(cab.height), vertical=True)
@@ -156,16 +213,10 @@ def _paint_order(boxes: list[Box]) -> list[Box]:
 def draw_iso(ax, boxes: list[Box]) -> None:
     us, vs = [], []
     for b in _paint_order(boxes):
-        faces = [
-            ([(b.x0, b.y0, b.z1), (b.x1, b.y0, b.z1), (b.x1, b.y1, b.z1), (b.x0, b.y1, b.z1)], 1.0),
-            ([(b.x0, b.y0, b.z0), (b.x1, b.y0, b.z0), (b.x1, b.y0, b.z1), (b.x0, b.y0, b.z1)], 0.92),
-            ([(b.x1, b.y0, b.z0), (b.x1, b.y1, b.z0), (b.x1, b.y1, b.z1), (b.x1, b.y0, b.z1)], 0.8),
-        ]
-        for pts, shade in faces:
-            xy = [_iso(*p) for p in pts]
+        for fixed, at, shade in (("z", b.z1, 1.0), ("y", b.y0, 0.92), ("x", b.x1, 0.8)):
+            xy = _face(ax, b, fixed, at, _iso, shade, lw=0.5)
             us += [p[0] for p in xy]
             vs += [p[1] for p in xy]
-            ax.add_patch(Polygon(xy, closed=True, fc=_color(b.name, shade), ec=EDGE, lw=0.5))
     _frame(ax, min(us), max(us), min(vs), max(vs), "Isometric")
 
 
@@ -206,7 +257,8 @@ def assembly_figure(cab: Cabinet, s: Settings, fig: Figure | None = None) -> Fig
     handles = [Patch(fc=_color(n), ec=EDGE, label=n) for n in names]
     fig.legend(handles=handles, loc="upper left", bbox_to_anchor=(0.60, 0.29), ncol=2,
                fontsize=8, frameon=False, title="Parts", title_fontsize=9)
-    notes = [f"Back ({fmt(s.back_thickness)}) is stapled to the sides, Back Top and Back Bottom."]
+    notes = ["Fine lines on each part show its grain direction.",
+             f"Back ({fmt(s.back_thickness)}) is stapled to the sides, Back Top and Back Bottom."]
     if cab.type == "base":
         notes.append(f"Top stringers ({fmt(s.top_stringer_width)}) at front and back "
                      "instead of a full top.")
